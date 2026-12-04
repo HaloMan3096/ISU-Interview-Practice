@@ -36,15 +36,9 @@ button:disabled{opacity:.55;cursor:default}
 .bar{height:9px;background:var(--bar);border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ac)}
 ul{margin:.3rem 0 .6rem;padding-left:1.2rem}
 .hidden{display:none}
-.priv{border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:.9rem;background:var(--soft)}
-.priv details{margin-top:6px}.priv summary{cursor:pointer;color:var(--ac);font-weight:600}
-.priv pre{white-space:pre-wrap;word-break:break-word;font:inherit;margin:4px 0 8px;max-height:220px;overflow:auto;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px 10px}
-mark{background:#ffe08a;color:#1f1e1b;border-radius:4px;padding:0 3px;font-weight:600}
 .err{color:#c0392b;font-size:.9rem;margin-top:8px}
 footer{margin:28px 0 8px;font-size:.85rem;color:var(--mut)}footer ol{padding-left:1.2rem}
 .prog{height:6px;background:var(--bar);border-radius:99px;overflow:hidden;margin-bottom:8px}.prog i{display:block;height:100%;background:var(--ac)}
-.rpt h1{font-size:1.4rem}.rpt h3{margin:1.2rem 0 .3rem;font-size:1.05rem}.rpt .ans{white-space:pre-wrap;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;margin:4px 0 8px}.rpt table{border-collapse:collapse;margin:.4rem 0}.rpt td,.rpt th{border:1px solid var(--bd);padding:4px 10px;text-align:left}.rpt .q{break-inside:avoid;margin-bottom:14px}
-@media print{body{background:#fff;color:#000}main>*:not(#report){display:none!important}#report{display:block!important;border:0;padding:0}.rpt .ans{background:#fff;border-color:#999}.rpt td,.rpt th{border-color:#999}}
 </style>
 </head>
 <body>
@@ -65,16 +59,9 @@ footer{margin:28px 0 8px;font-size:.85rem;color:var(--mut)}footer ol{padding-lef
   <p class="hint">The more specific the title, the more specific the questions.</p>
   <label for="rfile">Résumé file (.txt, .md, .docx, .pdf) or paste text below</label>
   <input id="rfile" type="file" accept=".txt,.md,.docx,.pdf">
-  <textarea id="resume" placeholder="Résumé text. Personal details are removed on your computer before it goes to the AI provider you configured, and this app never saves it."></textarea>
+  <textarea id="resume" placeholder="Résumé text. It’s sent only to the AI provider you configured and is never saved by this app."></textarea>
   <label for="jd">Job description (optional)</label>
-  <textarea id="jd" style="min-height:80px" placeholder="Paste the posting to get more targeted questions."></textarea>
-  <div id="priv" class="priv hidden" aria-live="polite">
-    <strong id="privsum"></strong>
-    <details open><summary>Show exactly what the AI will see</summary>
-      <div class="hint">Résumé</div><pre id="privres"></pre>
-      <div class="hint">Job description</div><pre id="privjd"></pre>
-    </details>
-  </div>
+  <textarea id="jd" style="min-height:80px" placeholder="Paste the posting to get more targeted questions and résumé feedback."></textarea>
   <div class="row">
     <div><label for="level">Experience level</label>
       <select id="level"><option value="entry">Internship / entry level</option><option value="early">Early career (1–3 years)</option><option value="experienced">Experienced (4+ years)</option></select></div>
@@ -83,8 +70,9 @@ footer{margin:28px 0 8px;font-size:.85rem;color:var(--mut)}footer ol{padding-lef
     <div><label for="qn">Number of questions</label>
       <select id="qn"><option>3</option><option selected>5</option><option>7</option></select></div>
   </div>
-  <div class="actions"><button id="start">Start Practicing</button></div>
+  <div class="actions"><button id="start">Start practising</button><button id="review" class="alt">Review my résumé</button></div>
   <div id="serr" class="err"></div>
+  <div id="rev" class="hidden" style="margin-top:14px"></div>
   <div id="hist" class="hint"></div>
 </section>
 
@@ -95,10 +83,6 @@ footer{margin:28px 0 8px;font-size:.85rem;color:var(--mut)}footer ol{padding-lef
   <label for="ans">Your answer</label>
   <textarea id="ans" placeholder="Answer in your own words, out loud first if you can. For behavioral questions, try Situation, Task, Action, Result."></textarea>
   <p class="hint">Tip: aim for 1–2 minutes of speaking, roughly 150–300 words.</p>
-  <div id="apriv" class="priv hidden" aria-live="polite">
-    <strong id="aprivsum"></strong>
-    <details><summary>Show what the AI saw</summary><pre id="aprivtxt"></pre></details>
-  </div>
   <div class="actions"><button id="submit">Get feedback</button><button class="alt" id="skip">Skip question</button></div>
   <div id="ferr" class="err"></div>
   <div id="fb" class="hidden">
@@ -115,11 +99,8 @@ footer{margin:28px 0 8px;font-size:.85rem;color:var(--mut)}footer ol{padding-lef
   <h2>Session summary</h2>
   <div id="sumscores"></div>
   <div id="sumtext"></div>
-  <div class="actions"><button id="dl">Download report</button><button class="alt" id="prt">Print report</button><button class="alt" id="again">Start a new session</button></div>
-  <p class="hint">The report includes your questions, your answers, your scores and the feedback. To save a PDF, choose Print report, then “Save as PDF” as the printer.</p>
+  <div class="actions"><button id="again">Start a new session</button></div>
 </section>
-
-<section id="report" class="card hidden rpt" aria-label="Printable report"></section>
 
 <footer>
   <strong>References</strong>
@@ -249,9 +230,8 @@ const api = (path, obj) => post(path, JSON.stringify(obj), { "Content-Type": "ap
 fetch("/api/config").then(r => r.json()).then(c => {
   ready = c.ready;
   $("cfg").textContent = c.ready
-    ? "AI provider: " + c.provider + " · model: " + c.model + ". " + (c.redact ? "Personal details (names, emails, phone numbers, addresses, links) are removed on your computer before your résumé and answers are sent to this provider." : "Warning: personal-info removal is turned off, so your résumé and answers are sent as written.")
+    ? "AI provider: " + c.provider + " · model: " + c.model + ". Your résumé and answers are sent to this provider."
     : "No AI provider is set up yet, so you’ll get built-in questions (field-specific for teaching, ESL, library, medical, animal care, design, IT, computer science, aviation, sciences, history, retail and food service) and a STAR self-check. See the README to connect one.";
-  updatePreview();
 }).catch(() => { $("cfg").textContent = "Can’t reach the local server. Is app.py still running?"; });
 
 function show(id) { ["setup", "practice", "summary"].forEach(s => $(s).classList.toggle("hidden", s !== id)); window.scrollTo(0, 0); }
@@ -281,41 +261,12 @@ function renderHistory() {
   box.append(c);
 }
 
-/* Privacy preview: shows the text after personal details are replaced by placeholders such as [EMAIL]. */
-function marked(target, text) {
-  target.replaceChildren();
-  String(text || "").split(/(\[[A-Z][A-Z ]*\])/).forEach((p, i) => target.append(i % 2 ? el("mark", p) : document.createTextNode(p)));
-}
-function countLine(c, enabled) {
-  if (!enabled) return "Personal-info removal is OFF: this text is sent exactly as written.";
-  const parts = Object.entries(c).map(([k, v]) => v + " " + k.toLowerCase()), tot = Object.values(c).reduce((a, b) => a + b, 0);
-  return tot ? tot + (tot === 1 ? " item" : " items") + " removed before sending (" + parts.join(", ") + ")" : "No personal details found by the automatic check. Read the text below to be sure.";
-}
-function mergeCounts(a, b) { const o = Object.assign({}, a); Object.entries(b).forEach(([k, v]) => o[k] = (o[k] || 0) + v); return o; }
-let pseq = 0, ptimer = null;
-async function updatePreview() {
-  const box = $("priv"), r = $("resume").value, j = $("jd").value, my = ++pseq;
-  if (!ready || (!r.trim() && !j.trim())) { box.classList.add("hidden"); return; }
-  try {
-    const empty = { text: "", counts: {}, enabled: true };
-    const a = r.trim() ? await api("/api/redact", { text: r, learn: true }) : empty;  // résumé first: it teaches the name
-    const b = j.trim() ? await api("/api/redact", { text: j }) : empty;
-    if (my !== pseq) return;  // a newer edit has replaced this one
-    $("privsum").textContent = countLine(mergeCounts(a.counts, b.counts), a.enabled !== false && b.enabled !== false);
-    marked($("privres"), a.text || "(empty)"); marked($("privjd"), b.text || "(empty)");
-    box.classList.remove("hidden");
-  } catch (e) { box.classList.add("hidden"); }
-}
-const schedulePreview = () => { clearTimeout(ptimer); ptimer = setTimeout(updatePreview, 500); };
-$("resume").addEventListener("input", schedulePreview);
-$("jd").addEventListener("input", schedulePreview);
-
 $("rfile").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   $("serr").textContent = "";
   try {
     const j = await post("/api/extract", await f.arrayBuffer(), { "X-Filename": f.name, "Content-Type": "application/octet-stream" });
-    $("resume").value = j.text.trim(); updatePreview();
+    $("resume").value = j.text.trim();
   } catch (err) { $("serr").textContent = err.message; }
 };
 
@@ -323,21 +274,18 @@ $("start").onclick = async () => {
   S.role = $("role").value.trim(); S.level = $("level").value; $("serr").textContent = "";
   if (!S.role) { $("serr").textContent = "Enter a target job title to start."; return; }
   const n = Number($("qn").value), btn = $("start"); btn.disabled = true; btn.textContent = "Preparing questions…";
-  S.usedFallback = false; let qs = null;
-  const noResume = !$("resume").value.trim();
+  let qs = null;
   if (ready) {
     try {
       qs = (await api("/api/questions", { role: S.role, resume: $("resume").value, jd: $("jd").value, qtype: $("qtype").value, level: $("level").value, n })).questions;
     } catch (e) { $("serr").textContent = e.message + " Using built-in questions instead."; }
   }
   if (!qs || !qs.length) {
-    const fb = fallback(S.role, $("qtype").value, n); qs = fb.qs; S.usedFallback = true;
+    const fb = fallback(S.role, $("qtype").value, n); qs = fb.qs;
     if (!fb.field) $("serr").textContent = ($("serr").textContent + " No built-in set matches this job title, so these are general questions. Connect an AI provider for questions specific to it.").trim();
   }
-  if (noResume) $("serr").textContent = ($("serr").textContent + " No résumé text was found, so these questions are not personalised to your résumé. Pick the file again or paste the text into the box.").trim();
-  else if (!ready || !qs || S.usedFallback) $("serr").textContent = ($("serr").textContent + " Built-in questions do not use your résumé or job description.").trim();
   S.qs = qs; S.i = 0; S.res = [];
-  btn.disabled = false; btn.textContent = "Start Practicing";
+  btn.disabled = false; btn.textContent = "Start practising";
   showQ();
 };
 
@@ -347,7 +295,7 @@ function showQ() {
   $("qcount").textContent = "Question " + (S.i + 1) + " of " + S.qs.length;
   $("qtext").textContent = q.q; $("ans").value = ""; $("ferr").textContent = "";
   $("pbar").style.width = (S.i / S.qs.length * 100) + "%";
-  $("fb").classList.add("hidden"); $("apriv").classList.add("hidden"); $("submit").disabled = false; $("submit").textContent = ready ? "Get feedback" : "Show STAR self-check";
+  $("fb").classList.add("hidden"); $("submit").disabled = false; $("submit").textContent = ready ? "Get feedback" : "Show STAR self-check";
   $("next").textContent = S.i === S.qs.length - 1 ? "Finish session" : "Next question";
   show("practice");
 }
@@ -359,18 +307,13 @@ $("submit").onclick = async () => {
   const t = $("fbtext"); t.replaceChildren();
   try {
     if (ready) {
-      try {
-        const p = await api("/api/redact", { text: a });
-        $("aprivsum").textContent = countLine(p.counts, p.enabled !== false).replace("before sending", "from your answer before sending");
-        marked($("aprivtxt"), p.text); $("apriv").classList.remove("hidden");
-      } catch (e) { /* preview is optional; the real request still redacts */ }
       const f = await api("/api/feedback", { role: S.role, question: S.qs[S.i].q, answer: a });
-      S.res[S.i] = { scores: f.scores, a, strengths: f.strengths || [], improvements: f.improvements || [], coach: f.coach_question || "" };
+      S.res[S.i] = { scores: f.scores, a, strengths: f.strengths || [], improvements: f.improvements || [] };
       bars($("scores"), f.scores);
       t.append(list("What worked", f.strengths), list("What to improve", f.improvements));
       if (f.coach_question) { t.append(el("strong", "Think about this")); t.append(el("p", f.coach_question)); }
     } else {
-      $("scores").replaceChildren(); S.res[S.i] = { scores: {}, a };
+      $("scores").replaceChildren(); S.res[S.i] = { scores: {} };
       t.append(el("strong", "STAR self-check"), list("", KEYS.map(k => k[0].toUpperCase() + k.slice(1) + ": " + TIPS[k])));
     }
   } catch (e) { $("ferr").textContent = e.message; btn.disabled = false; btn.textContent = "Get feedback"; return; }
@@ -382,7 +325,6 @@ $("next").onclick = advance;
 function advance() { S.i++; S.i >= S.qs.length ? finish() : showQ(); }
 
 function finish() {
-  S.overall = null;
   const scored = S.res.filter(r => r && KEYS.some(k => r.scores[k]));
   const avg = {}; let tot = 0, cnt = 0;
   KEYS.forEach(k => { const v = scored.map(r => Number(r.scores[k]) || 0).filter(Boolean); avg[k] = v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0; if (v.length) { tot += avg[k]; cnt++; } });
@@ -413,7 +355,6 @@ async function loadOverall() {
   try {
     const items = S.res.map((r, i) => r && r.a ? { question: S.qs[i].q, answer: r.a, scores: r.scores, strengths: r.strengths, improvements: r.improvements } : null).filter(Boolean);
     const o = await api("/api/summary", { role: S.role, level: S.level, total: S.qs.length, items });
-    S.overall = o;
     ov.replaceChildren(el("h2", "Overall feedback"), el("p", o.summary),
       list("What you’re doing well", o.strengths), list("What to focus on", o.priorities), list("Next practice steps", o.next_steps));
   } catch (e) {
@@ -421,49 +362,41 @@ async function loadOverall() {
     ov.replaceChildren(el("h2", "Overall feedback"), el("p", "Couldn’t write the overall feedback: " + e.message, "err"), b);
   }
 }
-function buildReport() {
-  const r = $("report"); r.replaceChildren();
-  const avgOf = sc => { const v = KEYS.map(k => Number(sc && sc[k]) || 0).filter(Boolean); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0; };
-  r.append(el("h1", "Interview Practice Report"));
-  r.append(el("p", "Target job: " + S.role + "  |  Level: " + $("level").selectedOptions[0].textContent + "  |  Date: " + new Date().toLocaleDateString()));
-  r.append(el("p", "Generated by Interview Practice Coach, an app written by Claude (Anthropic) in Jennafer Ortiz’s Claude account. Questions and feedback were produced by an AI model and may be wrong.", "hint"));
-  const scored = S.res.filter(x => x && avgOf(x.scores));
-  if (scored.length) {
-    const tbl = el("table"), hr = el("tr");
-    ["Overall", ...KEYS.map(k => k[0].toUpperCase() + k.slice(1))].forEach(t => hr.append(el("th", t)));
-    const dr = el("tr");
-    const avg = k => { const v = scored.map(x => Number(x.scores[k]) || 0).filter(Boolean); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
-    dr.append(el("td", (KEYS.reduce((a, k) => a + avg(k), 0) / KEYS.length).toFixed(1) + "/5"));
-    KEYS.forEach(k => dr.append(el("td", avg(k).toFixed(1) + "/5")));
-    tbl.append(hr, dr); r.append(el("h3", "Average scores (1 to 5)"), tbl);
-  }
-  S.qs.forEach((q, i) => {
-    const x = S.res[i] || {}, d = el("div", null, "q");
-    d.append(el("h3", "Question " + (i + 1) + " (" + (q.type === "technical" ? "Technical" : "Behavioral") + ")"), el("p", q.q));
-    if (x.a) { d.append(el("strong", "Your answer"), el("div", x.a, "ans")); } else d.append(el("p", "Skipped.", "hint"));
-    if (avgOf(x.scores)) {
-      d.append(el("p", "Scores: " + KEYS.map(k => k[0].toUpperCase() + k.slice(1) + " " + (x.scores[k] || "?") + "/5").join(", ") + "  (average " + avgOf(x.scores).toFixed(1) + "/5)"));
-      d.append(list("What worked", x.strengths), list("What to improve", x.improvements));
-      if (x.coach) d.append(el("strong", "Think about this"), el("p", x.coach));
-    }
-    r.append(d);
-  });
-  if (S.overall) {
-    r.append(el("h3", "Overall feedback"), el("p", S.overall.summary), list("What you’re doing well", S.overall.strengths), list("What to focus on", S.overall.priorities), list("Next practice steps", S.overall.next_steps));
-  }
-  return r;
-}
-$("prt").onclick = () => { buildReport(); window.print(); };
-$("dl").onclick = () => {
-  const r = buildReport();
-  const css = "body{font:16px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;color:#1f1e1b}.hint{color:#66635b;font-size:.85rem}.ans{white-space:pre-wrap;background:#faf9f6;border:1px solid #ccc;border-radius:8px;padding:8px 10px;margin:4px 0 8px}table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px 10px;text-align:left}.q{break-inside:avoid;margin-bottom:14px}h3{margin:1.2rem 0 .3rem}";
-  const doc = "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Interview Practice Report</title><style>" + css + "</style></head><body>" + r.innerHTML + "</body></html>";
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([doc], { type: "text/html" }));
-  a.download = "interview-practice-report-" + new Date().toISOString().slice(0, 10) + ".html";
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-};
 $("again").onclick = () => { renderHistory(); show("setup"); };
+/* Résumé review: compares the résumé to the job description (if given) and asks for missing details. */
+S.extra = "";
+async function runReview() {
+  $("serr").textContent = "";
+  const resume = $("resume").value.trim();
+  if (!resume) { $("serr").textContent = "Paste or upload your résumé first."; return; }
+  if (!ready) { $("serr").textContent = "Résumé review needs an AI provider. See the README to connect one."; return; }
+  const btn = $("review"); btn.disabled = true; btn.textContent = "Reviewing…";
+  try {
+    renderReview(await api("/api/resume", { role: $("role").value.trim(), level: $("level").value, jd: $("jd").value, resume, extra: S.extra }));
+  } catch (e) { $("serr").textContent = e.message; }
+  btn.disabled = false; btn.textContent = "Review my résumé";
+}
+function renderReview(r) {
+  const box = $("rev"); box.replaceChildren(); box.classList.remove("hidden");
+  const jd = $("jd").value.trim();
+  box.append(el("h2", jd ? "Résumé review for this job" : "Résumé review"));
+  box.append(el("div", "AI feedback may be wrong. Use it as guidance and only add things that are true.", "note"));
+  if (r.fit_summary) box.append(el("p", r.fit_summary));
+  box.append(list("Strengths", r.strengths), list("Gaps compared to the job", r.gaps),
+    list("Suggested improvements", r.suggestions));
+  if (r.keywords_missing && r.keywords_missing.length) box.append(el("strong", "Keywords from the posting not in your résumé"), el("p", r.keywords_missing.join(", ")));
+  if (!jd) box.append(el("p", "Tip: paste a job description above for feedback tailored to that posting.", "hint"));
+  if (r.needs_info && r.needs_info.length) {
+    box.append(list("To give better feedback, please answer:", r.needs_info));
+    const ta = el("textarea"); ta.id = "revextra"; ta.style.minHeight = "80px";
+    ta.placeholder = "Add details here (experience, results, missing job requirements). Sent only for this review; your résumé text is not changed.";
+    const b = el("button", "Update review");
+    b.onclick = () => { const v = ta.value.trim(); if (!v) return; S.extra = (S.extra + "\n" + v).trim(); runReview(); };
+    box.append(ta, el("div", null, "actions"));
+    box.lastChild.append(b);
+  }
+}
+$("review").onclick = () => { S.extra = ""; runReview(); };
 renderHistory();
 </script>
 </body>
